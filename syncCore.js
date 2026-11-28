@@ -42,11 +42,14 @@ export function mergeKeyed(a = {}, b = {}) {
 /** Leftovers: newest list wins (ties keep `a`). Shopping prefs/checks: newest per ingredient. Also fills defaults. */
 export function mergeSettings(a = {}, b = {}) {
   const lead = ms(b.leftoversUpdatedAt) > ms(a.leftoversUpdatedAt) ? b : a;
+  const frz = ms(b.freezerUpdatedAt) > ms(a.freezerUpdatedAt) ? b : a;       // freezer list: newest change wins
   const algo = ms(b.algo?.t) > ms(a.algo?.t) ? b.algo : a.algo;
   const shops = ms(b.shops?.t) > ms(a.shops?.t) ? b.shops : a.shops;
   return {
     leftovers: lead.leftovers ?? [],
     leftoversUpdatedAt: lead.leftoversUpdatedAt ?? '',
+    freezer: frz.freezer ?? [],
+    freezerUpdatedAt: frz.freezerUpdatedAt ?? '',
     shopPrefs: mergeKeyed(a.shopPrefs, b.shopPrefs),
     shopChecks: mergeKeyed(a.shopChecks, b.shopChecks),
     shopExtra: mergeKeyed(a.shopExtra, b.shopExtra),

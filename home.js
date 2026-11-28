@@ -17,7 +17,7 @@ import {
 
 // UI state that survives navigating to a recipe and back. The "Gang" filter starts on Hoofdgerecht.
 const ui = {
-  q: '', cat: 'Hoofdgerecht', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [],
+  q: '', cat: 'Hoofdgerecht', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [], freezer: [],
   weekStart: addDays(new Date(), 0), month: null,          // the week strip starts TODAY (rolling 7 days), not on Monday
 };
 const MENU_KEY = 'kookboek.menuOpen';
@@ -41,8 +41,8 @@ const totalMinutes = r => minutes(r.prepTime) + minutes(r.cookTime);
 
 export async function renderHome(root, reload) {
   closeModal();
-  const [recipes, planList, savedLeftovers] = await Promise.all([
-    db.listRecipes(), db.listPlan(), db.getSetting('leftovers', []),
+  const [recipes, planList, savedLeftovers, savedFreezer] = await Promise.all([
+    db.listRecipes(), db.listPlan(), db.getSetting('leftovers', []), db.getSetting('freezer', []),
   ]);
   setWeights(await db.getSetting('algoWeights', null));          // the weights you set under ⚙ > Algoritme
 
@@ -56,6 +56,7 @@ export async function renderHome(root, reload) {
 
   const byId = new Map(recipes.map(r => [r.identifier, r]));
   let leftovers = savedLeftovers;
+  let freezer = savedFreezer;                                   // what is in the freezer: only a filter, never part of the score
   const groupByDate = list => {
     const m = new Map();
     for (const e of list) m.set(e.date, [...(m.get(e.date) ?? []), e]);
@@ -133,6 +134,43 @@ export async function renderHome(root, reload) {
     chips
   );
 
+  // ---------- freezer (left, under ECO Cooking): same chips, but only a filter - no influence on any score ----------
+  const freezerChips = h('div', { class: 'chips' });
+  const saveFreezer = async () => {
+    await db.setSetting('freezer', freezer);
+    await db.setSetting('freezerUpdatedAt', new Date().toISOString());      // for sync
+    drawFreezer(); drawMain();
+  };
+  const drawFreezer = () => freezerChips.replaceChildren(...freezer.map(l => {
+    const n = recipeCount(l);
+    const sel = ui.freezer.includes(l);
+    return h('span', { class: 'chip clickable ' + (n ? 'ok' : 'none') + (sel ? ' sel' : ''), role: 'button', tabindex: 0,
+      title: (n ? `${n} ${n === 1 ? 'recept' : 'recepten'}` : 'Geen recepten met dit ingrediënt') + (sel ? ' — klik om het filter te wissen' : ' — klik om de lijst hierop te filteren'),
+      onclick: () => { ui.freezer = sel ? ui.freezer.filter(x => x !== l) : [...ui.freezer, l]; drawFreezer(); drawMain(); },
+      onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } } },
+      l, h('button', { type: 'button', title: `Verwijder ${l}`, onclick: async e => {
+        e.stopPropagation();
+        freezer = freezer.filter(x => x !== l);
+        ui.freezer = ui.freezer.filter(x => x !== l);
+        saveFreezer();
+      } }, '×'));
+  }));
+  const freezerPanel = h('section', { class: 'panel' },
+    h('h2', {}, '❄ Diepvries ', infoBtn('freezer-info', 'Wat is Diepvries?', () => openFreezerInfo())),
+    h('form', { class: 'add', onsubmit: e => {
+      e.preventDefault();
+      const input = e.target.elements.diepvriesitem;
+      for (const it of input.value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean)) {
+        if (!freezer.some(l => l.toLowerCase() === it.toLowerCase())) freezer.push(it);
+      }
+      input.value = '';
+      saveFreezer();
+    } },
+      h('input', { name: 'diepvriesitem', placeholder: 'bv. erwten, gehakt, spinazie…', autocomplete: 'off' }),
+      h('button', { class: 'btn primary', type: 'submit' }, '+')),
+    freezerChips
+  );
+
   // ---------- filters (left, below) ----------
   const select = (label, key, values) =>
     h('label', { class: 'f' }, label,
@@ -171,7 +209,7 @@ export async function renderHome(root, reload) {
     select('Gekookt', 'since', [['never', 'Nog nooit'], ['14', 'Langer dan 2 weken geleden'], ['30', 'Langer dan 1 maand geleden'],
       ['90', 'Langer dan 3 maanden geleden']]),
     h('button', { class: 'btn small', type: 'button', onclick: () => {
-      Object.assign(ui, { q: '', cat: '', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [] });
+      Object.assign(ui, { q: '', cat: '', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [], freezer: [] });
       reload();
     } }, 'Filters wissen')
   );
@@ -195,6 +233,7 @@ export async function renderHome(root, reload) {
       if (ui.since === 'never' ? last : last && daysBetween(last, ymd(new Date())) < +ui.since) return false;
     }
     if (ui.eco.some(item => !(r.recipeIngredient ?? []).some(line => lineMatches(item, line)))) return false;   // clicked ECO chips
+    if (ui.freezer.some(item => !(r.recipeIngredient ?? []).some(line => lineMatches(item, line)))) return false;   // clicked freezer chips
     const terms = ui.ingr.split(/[,;]/).map(t => t.trim()).filter(Boolean);
     if (terms.some(t => !(r.recipeIngredient ?? []).some(line => lineMatches(t, line)))) return false;
     const q = foldText(ui.q.trim());
@@ -205,7 +244,7 @@ export async function renderHome(root, reload) {
     }
     return true;
   };
-  const filtersActive = () => !!(ui.q || ui.cat || ui.chef || ui.source.length || ui.tags.length || ui.ingr || ui.maxTime || ui.since || ui.minStars || ui.eco.length);
+  const filtersActive = () => !!(ui.q || ui.cat || ui.chef || ui.source.length || ui.tags.length || ui.ingr || ui.maxTime || ui.since || ui.minStars || ui.eco.length || ui.freezer.length);
 
   const drawMain = () => {
     const rk = buildRanking({ recipes, entries: allEntries(), leftovers, filter: passes });
@@ -318,6 +357,14 @@ export async function renderHome(root, reload) {
       h('li', {}, 'Zet je een gerecht met "waarschijnlijke overschotten" op het menu, dan komen die hier automatisch bij.'),
       h('li', {}, 'Met × haal je een overschot weg. Groen met ✓ = er zijn recepten met dit ingrediënt, rood met ✕ = geen enkel recept. Klik op een overschot om de lijst te filteren op recepten die het gebruiken (nog eens klikken wist het filter). Je lijst wordt gesynchroniseerd.'))), 'narrow');
 
+  const openFreezerInfo = () => openOverlay('❄ Diepvries', h('div', { class: 'chefinfo' },
+    h('p', {}, h('strong', {}, 'Wat zit er in je diepvries?'), ' Noteer het hier (bv. erwten, gehakt, spinazie).'),
+    h('ul', {},
+      h('li', {}, h('strong', {}, '✓ groen'), ' — er zijn recepten die dit gebruiken.'),
+      h('li', {}, h('strong', {}, '✕ rood'), ' — er is (nog) geen recept met dit ingrediënt.'),
+      h('li', {}, 'Klik op een item om de lijst te filteren op recepten die het gebruiken (nog eens klikken wist het filter).'),
+      h('li', {}, 'Dit is alleen een filter: het heeft geen invloed op de scores van de chef.'))), 'narrow');
+
   const openFilterInfo = () => openOverlay('🔎 Filters', h('div', { class: 'chefinfo' },
     h('p', {}, h('strong', {}, 'Gelden voor'), ' de lijst "Suggesties van de chef": alleen recepten die aan de filters voldoen worden getoond en gescoord.'),
     h('ul', {},
@@ -340,10 +387,10 @@ export async function renderHome(root, reload) {
         h('li', {}, h('strong', {}, '★ Beoordeling'), ' — hoe meer sterren, hoe beter (zonder sterren telt neutraal).'),
         h('li', {}, h('strong', {}, '🍽 Hoe lang geleden'), ' — gerechten die je lang niet of nog nooit maakte, scoren hoger.'),
         h('li', {}, h('strong', {}, '🌱 Seizoen'), ' — groenten en fruit die nu in België in seizoen zijn (⚠ = buiten seizoen).'),
-        h('li', {}, h('strong', {}, '🌿 Overschotten'), ' — een recept dat een overschot (ECO Cooking) gebruikt, krijgt er altijd 25 punten bij. Zonder overschot is 75 het maximum.'),
-        h('li', {}, h('strong', {}, '🔗 Link'), ' — recepten die het waarschijnlijke overschot van een gerecht op je menu gebruiken. '
+        h('li', {}, h('strong', {}, '🌿 Overschotten'), ' — een recept dat een overschot uit je ECO Cooking-lijst gebruikt, krijgt er altijd 25 punten bij.'),
+        h('li', {}, h('strong', {}, '🔗 Link'), ' — recepten die het waarschijnlijke overschot van een gerecht op je menu gebruiken, maar dat nog niet in je lijst staat, krijgen er 10 punten bij (minder dan een echt overschot of het seizoen). '
           + 'Alleen dat veld telt, nooit een hoofdingrediënt zoals kip.')),
-      h('p', { class: 'muted' }, `Verdeling van de overige 75 punten: beoordeling ${pct(w.stars)}, hoe lang geleden ${pct(w.recency)}, seizoen ${pct(w.season)}.`),
+      h('p', { class: 'muted' }, `Verdeling van de overige 65 punten: beoordeling ${pct(w.stars)}, hoe lang geleden ${pct(w.recency)}, seizoen ${pct(w.season)}.`),
       h('h3', {}, 'Nu'),
       h('ul', {},
         h('li', {}, chefState.filters
@@ -417,7 +464,7 @@ export async function renderHome(root, reload) {
   root.replaceChildren(h('div', { class: 'home-wrap' },
     menuBar,
     h('div', { class: 'home' },
-      h('aside', { class: 'left' }, leftoverPanel, filterPanel),
+      h('aside', { class: 'left' }, leftoverPanel, freezerPanel, filterPanel),
       h('div', { class: 'center' },
         h('section', {},
           h('div', { class: 'sechead' },
@@ -444,6 +491,7 @@ export async function renderHome(root, reload) {
   addEventListener('kookboek:algo', algoHandler);
 
   drawLeftovers();
+  drawFreezer();
   drawTags();
   drawMain();
   drawWeek();

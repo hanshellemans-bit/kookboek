@@ -123,6 +123,8 @@ export async function getSyncSettings() {
   return {
     leftovers: await getSetting('leftovers', []),
     leftoversUpdatedAt: await getSetting('leftoversUpdatedAt', ''),
+    freezer: await getSetting('freezer', []),
+    freezerUpdatedAt: await getSetting('freezerUpdatedAt', ''),
     shopPrefs: await getSetting('shopPrefs', {}),
     shopChecks: await getSetting('shopChecks', {}),
     shopExtra: await getSetting('shopExtra', {}),
@@ -134,6 +136,8 @@ export async function getSyncSettings() {
 export async function putSyncSettings(s) {
   await setSetting('leftovers', s.leftovers ?? []);
   await setSetting('leftoversUpdatedAt', s.leftoversUpdatedAt ?? '');
+  await setSetting('freezer', s.freezer ?? []);
+  await setSetting('freezerUpdatedAt', s.freezerUpdatedAt ?? '');
   await setSetting('shopPrefs', s.shopPrefs ?? {});
   await setSetting('shopChecks', s.shopChecks ?? {});
   await setSetting('shopExtra', s.shopExtra ?? {});

@@ -4,13 +4,14 @@
 //   stars   : (rating - 1) / 4; unrated = 0.5 (neutral)
 //   recency : never made = 0.9; otherwise days since last made / 90, capped at 1 (made today = 0)
 //   season  : share of the recipe's Belgian produce that is in season now; no such produce = 0.5 (neutral)
-//   eco     : uses at least one of your leftovers ("ECO Cooking") or a linked item = 1, otherwise 0
+//   eco     : uses at least one of the leftovers in your ECO Cooking list = 1, otherwise 0
+//   link    : uses a "probable leftover" of a dish on your menu (🔗) that is NOT in your ECO list = 1, otherwise 0
 //
 // Links: a dish on the menu can list "probable leftovers" (x-likelyLeftovers, e.g. a bunch of spring onions). Other recipes that use
 // exactly those items get the eco boost and a 🔗 line. Only that field counts: sharing a main ingredient (chicken) never links.
 //
-// score = 0.75 * (wStars*stars + wRecency*recency + wSeason*season) + 0.25 * eco
-// So a recipe that uses a leftover always gets 25 points; without one, 75 is the maximum. One list, one formula.
+// score = 0.65 * (wStars*stars + wRecency*recency + wSeason*season) + 0.25 * eco + 0.10 * link
+// A leftover in your list = 25 points; a link only = 10 points (less than ECO, and less than the season can give); without both, 65 is the maximum.
 
 import { seasonInfo } from './season.js';
 import { lineMatches } from './leftovers.js';
@@ -18,7 +19,8 @@ import { agoText, daysBetween, ymd } from './util.js';
 
 // DEFAULT weights. The ones in use can be changed in the settings (⚙ > Algoritme) and are stored as `algoWeights`.
 export const WEIGHTS = { stars: 0.40, recency: 0.35, season: 0.25 };
-export const ECO_POINTS = 0.25;            // share of the score (25 of 100) for using a leftover
+export const ECO_POINTS = 0.25;            // share of the score (25 of 100) for using a leftover from your ECO list
+export const LINK_POINTS = 0.10;           // share for using only a linked (🔗) item: deliberately lower than eco and than the season
 
 let active = { ...WEIGHTS };
 export const getWeights = () => ({ ...active });
@@ -56,13 +58,16 @@ export function scoreRecipe(recipe, { lastCooked, today = ymd(new Date()), month
 
   // links: probable leftovers of OTHER dishes on the menu; the leftover list usually has them too (auto-added), so count each item once
   const myLinks = links.filter(l => l.fromId !== recipe.identifier);
-  const ecoItems = [];
-  for (const item of [...leftovers, ...myLinks.map(l => l.item)]) if (!ecoItems.some(x => x.toLowerCase() === item.toLowerCase())) ecoItems.push(item);
-  const matched = ecoMatches(recipe, ecoItems);
-  const eco = matched.length ? 1 : 0;
+  const inList = item => leftovers.some(x => x.toLowerCase() === item.toLowerCase());
+  const leftoverHits = ecoMatches(recipe, leftovers);
+  const linkHits = ecoMatches(recipe, [...new Set(myLinks.map(l => l.item))]);          // linked items this recipe uses
+  const matched = [...leftoverHits];
+  for (const x of linkHits) if (!matched.some(m => m.toLowerCase() === x.toLowerCase())) matched.push(x);
+  const eco = leftoverHits.length || linkHits.some(inList) ? 1 : 0;                      // an item that is both linked and in your list counts once, as eco
+  const link = linkHits.some(x => !inList(x)) ? 1 : 0;
 
   const w = active;
-  const score = (1 - ECO_POINTS) * (w.stars * stars + w.recency * recency + w.season * seasonScore) + ECO_POINTS * eco;
+  const score = (1 - ECO_POINTS - LINK_POINTS) * (w.stars * stars + w.recency * recency + w.season * seasonScore) + ECO_POINTS * eco + LINK_POINTS * link;
 
   const why = [];
   const lines = recipe.recipeIngredient ?? [];
@@ -76,7 +81,7 @@ export function scoreRecipe(recipe, { lastCooked, today = ymd(new Date()), month
   if (season.inSeason.length) why.push('🌱 in seizoen: ' + season.inSeason.join(', '));
   if (season.outSeason.length) why.push('⚠ buiten seizoen: ' + season.outSeason.join(', '));
 
-  return { score, parts: { stars, recency, season: seasonScore, eco }, why, matched, linked: [...byDish.keys()] };
+  return { score, parts: { stars, recency, season: seasonScore, eco, link }, why, matched, linked: [...byDish.keys()] };
 }
 
 /**

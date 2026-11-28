@@ -6,7 +6,7 @@ import { getClientId } from './sync.js';
 import { forgetToken } from './drive.js';
 import { openImportDialog } from './importer.js';
 import { SHOP_CATEGORIES, DEFAULT_SHOPS, activeShop } from './shop.js';
-import { WEIGHTS, ECO_POINTS, getWeights, setWeights, normalizeWeights } from './chef.js';
+import { WEIGHTS, ECO_POINTS, LINK_POINTS, getWeights, setWeights, normalizeWeights } from './chef.js';
 
 let modal = null;
 export const closeSettings = () => { modal?.remove(); modal = null; };
@@ -43,7 +43,7 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
   // ---- algorithm: the weights behind the chef's score ----
   setWeights(await db.getSetting('algoWeights', null));
   const GROUPS = [
-    { id: 'plain', title: `Verdeling van de ${100 - ECO_POINTS * 100} punten (een recept met een overschot krijgt daarbovenop altijd ${ECO_POINTS * 100})`, defaults: WEIGHTS,
+    { id: 'plain', title: `Verdeling van de ${Math.round(100 - ECO_POINTS * 100 - LINK_POINTS * 100)} punten (een overschot uit je lijst geeft daarbovenop ${ECO_POINTS * 100}, een 🔗-link ${LINK_POINTS * 100})`, defaults: WEIGHTS,
       labels: { stars: 'Beoordeling (sterren)', recency: 'Hoe lang geleden gemaakt', season: 'Seizoen (België)' } },
   ];
   const inputs = {}, totals = {};
