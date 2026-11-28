@@ -323,7 +323,7 @@ export async function renderHome(root, reload) {
   // all explanation about the chef suggestions lives in this popup (ⓘ behind the heading)
   const openChefInfo = () => {
     const pct = x => Math.round(x * 100) + '%';
-    const { plain: w, eco: we } = getWeights();
+    const w = getWeights();
     const n = chefState.planned;
     openOverlay('👨‍🍳 Suggesties van de chef', h('div', { class: 'chefinfo' },
       h('p', {}, 'Elk recept krijgt van de chef een score (0–100) en de lijst staat van hoog naar laag. De score komt uit:'),
@@ -331,11 +331,10 @@ export async function renderHome(root, reload) {
         h('li', {}, h('strong', {}, '★ Beoordeling'), ' — hoe meer sterren, hoe beter (zonder sterren telt neutraal).'),
         h('li', {}, h('strong', {}, '🍽 Hoe lang geleden'), ' — gerechten die je lang niet of nog nooit maakte, scoren hoger.'),
         h('li', {}, h('strong', {}, '🌱 Seizoen'), ' — groenten en fruit die nu in België in seizoen zijn (⚠ = buiten seizoen).'),
-        h('li', {}, h('strong', {}, '🌿 Overschotten'), ' — recepten die je overschotten (ECO Cooking) gebruiken, staan bovenaan.'),
+        h('li', {}, h('strong', {}, '🌿 Overschotten'), ' — een recept dat een overschot (ECO Cooking) gebruikt, krijgt er altijd 25 punten bij. Zonder overschot is 75 het maximum.'),
         h('li', {}, h('strong', {}, '🔗 Link'), ' — recepten die het waarschijnlijke overschot van een gerecht op je menu gebruiken. '
           + 'Alleen dat veld telt, nooit een hoofdingrediënt zoals kip.')),
-      h('p', { class: 'muted' }, `Gewicht zonder overschotten: beoordeling ${pct(w.stars)}, hoe lang geleden ${pct(w.recency)}, seizoen ${pct(w.season)}. `
-        + `Met overschotten: beoordeling ${pct(we.stars)}, hoe lang geleden ${pct(we.recency)}, seizoen ${pct(we.season)}, overschotten ${pct(we.eco)}.`),
+      h('p', { class: 'muted' }, `Verdeling van de overige 75 punten: beoordeling ${pct(w.stars)}, hoe lang geleden ${pct(w.recency)}, seizoen ${pct(w.season)}.`),
       h('h3', {}, 'Nu'),
       h('ul', {},
         h('li', {}, chefState.filters

@@ -4,7 +4,7 @@ import { h } from './util.js';
 import { exportBackup, importBackup } from './backup.js';
 import { getClientId } from './sync.js';
 import { forgetToken } from './drive.js';
-import { WEIGHTS, WEIGHTS_ECO, getWeights, setWeights, normalizeWeights } from './chef.js';
+import { WEIGHTS, ECO_POINTS, getWeights, setWeights, normalizeWeights } from './chef.js';
 
 let modal = null;
 export const closeSettings = () => { modal?.remove(); modal = null; };
@@ -41,10 +41,8 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
   // ---- algorithm: the weights behind the chef's score ----
   setWeights(await db.getSetting('algoWeights', null));
   const GROUPS = [
-    { id: 'plain', title: 'Zonder overschotten', defaults: WEIGHTS,
+    { id: 'plain', title: `Verdeling van de ${100 - ECO_POINTS * 100} punten (een recept met een overschot krijgt daarbovenop altijd ${ECO_POINTS * 100})`, defaults: WEIGHTS,
       labels: { stars: 'Beoordeling (sterren)', recency: 'Hoe lang geleden gemaakt', season: 'Seizoen (België)' } },
-    { id: 'eco', title: 'Met overschotten (ECO Cooking en 🔗)', defaults: WEIGHTS_ECO,
-      labels: { stars: 'Beoordeling (sterren)', recency: 'Hoe lang geleden gemaakt', season: 'Seizoen (België)', eco: 'Overschotten gebruiken' } },
   ];
   const inputs = {}, totals = {};
   const algoStatus = h('p', { class: 'muted small-text' });
@@ -55,13 +53,13 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
     }
   };
   const fillInputs = src => {
-    for (const g of GROUPS) for (const k of Object.keys(g.defaults)) inputs[g.id][k].value = Math.round(src[g.id][k] * 100);
+    for (const g of GROUPS) for (const k of Object.keys(g.defaults)) inputs[g.id][k].value = Math.round(src[k] * 100);
     updateTotals();
   };
   const groupEl = g => {
     inputs[g.id] = {};
     totals[g.id] = h('span', { class: 'muted small-text' });
-    const now = getWeights()[g.id];
+    const now = getWeights();
     return h('div', { class: 'algogroup' }, h('strong', {}, g.title),
       Object.keys(g.defaults).map(k => h('label', { class: 'algorow' }, h('span', {}, g.labels[k]),
         inputs[g.id][k] = h('input', { type: 'number', min: 0, max: 100, step: 1, inputmode: 'numeric', value: Math.round(now[k] * 100), oninput: updateTotals }), ' %')),
@@ -69,7 +67,7 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
   };
   const recalc = async () => {
     const read = g => Object.fromEntries(Object.keys(g.defaults).map(k => [k, Number(inputs[g.id][k].value) || 0]));
-    const next = { plain: normalizeWeights(read(GROUPS[0]), WEIGHTS), eco: normalizeWeights(read(GROUPS[1]), WEIGHTS_ECO), t: new Date().toISOString() };
+    const next = { ...normalizeWeights(read(GROUPS[0]), WEIGHTS), t: new Date().toISOString() };
     await db.setSetting('algoWeights', next);                  // synced with your other devices
     setWeights(next);
     fillInputs(getWeights());
@@ -83,7 +81,7 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
     h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { class: 'btn primary', type: 'button', onclick: recalc }, '🔄 Herbereken'),
       h('button', { class: 'btn', type: 'button', onclick: () => {
-        fillInputs({ plain: WEIGHTS, eco: WEIGHTS_ECO });
+        fillInputs(WEIGHTS);
         algoStatus.textContent = 'Standaardwaarden ingevuld. Klik op Herbereken om ze toe te passen.';
       } }, 'Standaardwaarden')),
     algoStatus,

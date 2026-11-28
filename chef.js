@@ -4,13 +4,13 @@
 //   stars   : (rating - 1) / 4; unrated = 0.5 (neutral)
 //   recency : never made = 0.9; otherwise days since last made / 90, capped at 1 (made today = 0)
 //   season  : share of the recipe's Belgian produce that is in season now; no such produce = 0.5 (neutral)
-//   eco     : how many of your leftovers ("ECO Cooking") the recipe uses; using 3 or more (or all, if you listed fewer) = 1
+//   eco     : uses at least one of your leftovers ("ECO Cooking") or a linked item = 1, otherwise 0
 //
 // Links: a dish on the menu can list "probable leftovers" (x-likelyLeftovers, e.g. a bunch of spring onions). Other recipes that use
 // exactly those items get the eco boost and a 🔗 line. Only that field counts: sharing a main ingredient (chicken) never links.
 //
-// score = wStars*stars + wRecency*recency + wSeason*season                     (no leftovers listed)
-// score = ... + wEco*eco, with weights that favour eco                          (leftovers listed: recipes that use them rank high)
+// score = 0.75 * (wStars*stars + wRecency*recency + wSeason*season) + 0.25 * eco
+// So a recipe that uses a leftover always gets 25 points; without one, 75 is the maximum. One list, one formula.
 
 import { seasonInfo } from './season.js';
 import { lineMatches } from './leftovers.js';
@@ -18,10 +18,10 @@ import { agoText, daysBetween, ymd } from './util.js';
 
 // DEFAULT weights. The ones in use can be changed in the settings (⚙ > Algoritme) and are stored as `algoWeights`.
 export const WEIGHTS = { stars: 0.40, recency: 0.35, season: 0.25 };
-export const WEIGHTS_ECO = { stars: 0.20, recency: 0.15, season: 0.15, eco: 0.50 };
+export const ECO_POINTS = 0.25;            // share of the score (25 of 100) for using a leftover
 
-let active = { plain: { ...WEIGHTS }, eco: { ...WEIGHTS_ECO } };
-export const getWeights = () => ({ plain: { ...active.plain }, eco: { ...active.eco } });
+let active = { ...WEIGHTS };
+export const getWeights = () => ({ ...active });
 
 /** Scale to a total of 1. Negative or non-numeric values count as 0; all zero (or missing) = the defaults. */
 export function normalizeWeights(w, defaults) {
@@ -31,13 +31,12 @@ export function normalizeWeights(w, defaults) {
   return sum ? Object.fromEntries(keys.map((k, i) => [k, vals[i] / sum])) : { ...defaults };
 }
 
-/** Use these weights from now on: { plain: {stars, recency, season}, eco: {stars, recency, season, eco} } (null = defaults). */
+/** Use these weights from now on: { stars, recency, season } (null = defaults). Older saved { plain: {...}, eco: {...} } uses its `plain` part. */
 export function setWeights(saved) {
-  active = { plain: normalizeWeights(saved?.plain, WEIGHTS), eco: normalizeWeights(saved?.eco, WEIGHTS_ECO) };
+  active = normalizeWeights(saved?.plain ?? saved, WEIGHTS);
 }
 export const RECENCY_FULL_DAYS = 90;       // after this many days a recipe counts as "due again"
 export const NEVER_MADE_RECENCY = 0.9;
-export const ECO_FULL_AT = 3;              // using this many leftovers is the maximum eco score
 
 /** Which of the leftovers does this recipe use? */
 export function ecoMatches(recipe, leftovers = []) {
@@ -60,10 +59,10 @@ export function scoreRecipe(recipe, { lastCooked, today = ymd(new Date()), month
   const ecoItems = [];
   for (const item of [...leftovers, ...myLinks.map(l => l.item)]) if (!ecoItems.some(x => x.toLowerCase() === item.toLowerCase())) ecoItems.push(item);
   const matched = ecoMatches(recipe, ecoItems);
-  const eco = Math.min(1, matched.length / Math.max(1, Math.min(ecoItems.length, ECO_FULL_AT)));
+  const eco = matched.length ? 1 : 0;
 
-  const w = ecoItems.length ? active.eco : active.plain;
-  const score = w.stars * stars + w.recency * recency + w.season * seasonScore + (ecoItems.length ? w.eco * eco : 0);
+  const w = active;
+  const score = (1 - ECO_POINTS) * (w.stars * stars + w.recency * recency + w.season * seasonScore) + ECO_POINTS * eco;
 
   const why = [];
   const lines = recipe.recipeIngredient ?? [];
