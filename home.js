@@ -28,6 +28,14 @@ let layoutObserver = null;
 let shopPanel = null;
 let todoPanel = null;
 let algoHandler = null;
+/** Show the list filtered on exactly this tag (all other filters cleared); used by the tag buttons on the detail page. */
+export function filterByTag(tag) {
+  Object.assign(ui, { q: '', cat: '', chef: '', source: [], tags: [tag], ingr: '', maxTime: '', since: '', minStars: '', eco: [], freezer: [] });
+}
+/** Show the list of one chef's recipes (all other filters cleared). */
+export function filterByChef(chef) {
+  Object.assign(ui, { q: '', cat: '', chef, source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [], freezer: [] });
+}
 export function closeModal() {
   modal?.remove();
   modal = null;

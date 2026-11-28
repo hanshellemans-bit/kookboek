@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { renderHome, closeModal } from './home.js';
+import { renderHome, closeModal, filterByTag, filterByChef } from './home.js';
 import { syncWithDrive, describe } from './sync.js';
 import { hasValidToken } from './drive.js';
 import { openSettings, closeSettings } from './settings.js';
@@ -148,12 +148,49 @@ async function renderDetail(id) {
     minutes(r.prepTime) && `Voorbereiding: ${fmtMinutes(minutes(r.prepTime))}`,
     minutes(r.cookTime) && `Bereiding: ${fmtMinutes(minutes(r.cookTime))}`,
     r.recipeCategory && `Gang: ${r.recipeCategory}`,
-    r.keywords && `Categorie: ${r.keywords}`,
-    r.author?.name && `Chef: ${r.author.name}`,
+    r.author?.name && ['Chef: ', h('a', { href: '#/', title: `Toon alle recepten van ${r.author.name}`, onclick: () => filterByChef(r.author.name) }, r.author.name)],
     r['x-likelyLeftovers']?.length && `Waarschijnlijke overschotten: ${r['x-likelyLeftovers'].join(', ')}`,
     r.isBasedOn && ['Bron: ', /^https?:/.test(r['x-sourceUrl'] ?? '')
       ? h('a', { href: r['x-sourceUrl'], target: '_blank', rel: 'noopener noreferrer' }, r.isBasedOn + ' ↗') : r.isBasedOn],
   ].filter(Boolean);
+
+  // tags: buttons you can click (filter the list), remove with ✕ and add with + (suggestions from existing tags); saved right away
+  const tagList = () => (r.keywords ?? '').split(',').map(t => t.trim()).filter(Boolean);
+  const tagBox = h('div', { class: 'tagrow' });
+  const saveTags = async list => {
+    r.keywords = list.join(', ');
+    r.dateModified = new Date().toISOString();            // otherwise it does not sync
+    await db.saveRecipe(r);
+    drawTags();
+  };
+  const drawTags = async () => {
+    const mine = tagList();
+    const known = [...new Set((await db.listRecipes()).flatMap(x => (x.keywords ?? '').split(',').map(t => t.trim()).filter(Boolean)))]
+      .sort((a, b) => a.localeCompare(b, 'nl', { sensitivity: 'base' }));
+    const dl = h('datalist', { id: 'knownTags' }, known.filter(k => !mine.some(m => m.toLowerCase() === k.toLowerCase())).map(k => h('option', { value: k })));
+    const input = h('input', { class: 'taginput', list: 'knownTags', placeholder: 'Nieuwe tag…', autocomplete: 'off', hidden: true, 'aria-label': 'Nieuwe tag' });
+    const add = async () => {
+      const v = input.value.trim().replace(/,/g, ' ');
+      if (!v) { input.hidden = true; plus.hidden = false; return; }
+      const canon = known.find(k => k.toLowerCase() === v.toLowerCase()) ?? v;      // reuse the existing spelling
+      if (!mine.some(m => m.toLowerCase() === canon.toLowerCase())) await saveTags([...mine, canon]);
+      else drawTags();
+    };
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); add(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); input.value = ''; add(); }
+    });
+    input.addEventListener('change', () => { if (known.some(k => k.toLowerCase() === input.value.trim().toLowerCase())) add(); });   // picked from the list
+    const plus = h('button', { type: 'button', class: 'tag tagadd', title: 'Tag toevoegen', 'aria-label': 'Tag toevoegen',
+      onclick: () => { plus.hidden = true; input.hidden = false; input.focus(); } }, '+');
+    tagBox.replaceChildren(
+      ...mine.map(t => h('span', { class: 'tagchip' },
+        h('button', { type: 'button', class: 'tag', title: `Toon alle recepten met "${t}"`, onclick: () => { filterByTag(t); location.hash = '#/'; } }, t),
+        h('button', { type: 'button', class: 'tagx', title: `Tag "${t}" verwijderen`, 'aria-label': `Tag ${t} verwijderen`,
+          onclick: () => saveTags(mine.filter(x => x !== t)) }, '✕'))),
+      plus, input, dl);
+  };
+  drawTags();
 
   const nut = r.nutrition ? Object.entries(r.nutrition).filter(([k]) => !k.startsWith('@')) : [];
   const nutLabels = { servingSize: 'Portie', calories: 'Calorieën', fatContent: 'Vet', saturatedFatContent: 'Verzadigd vet',
@@ -169,6 +206,7 @@ async function renderDetail(id) {
       h('a', { class: 'btn', href: `#/edit/${id}` }, '✎ Bewerken')),
     photos.children.length ? photos : null,
     h('div', { class: 'meta' }, meta.map(m => h('span', {}, m))),
+    tagBox,
     h('p', { class: 'menuline' }, '🍽 ', menuLine),
     h('div', { class: 'row' }, planDate, planBtn, planStatus),
     h('div', { class: 'cols' },

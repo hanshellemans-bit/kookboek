@@ -89,7 +89,7 @@ export function createShopView({ big = false } = {}) {
     }, icon(kind === 'pin' ? 'pin' : 'search', big ? 20 : 16));
     const own = item.recipes.includes(MANUAL_LABEL);
     return h('li', { class: 'shoprow' + (st.checked ? ' done' : '') + (st.mode ? ' ' + st.mode : '') + (own ? ' own' : ''), title: item.recipes.join(', ') },
-      h('label', { class: 'shopmain' }, box, h('span', { class: 'sname' }, item.name), item.text && h('span', { class: 'sqty' }, item.text)),
+      h('label', { class: 'shopmain' }, box, h('span', { class: 'sname' }, item.name), item.text && st.mode !== 'pin' && h('span', { class: 'sqty' }, item.text)),   // "always in stock": no amounts shown (still computed, so they return if the pin is removed)
       toggle('watch', 'Voorraad nakijken (vergrootglas)', 'Vergrootglas weghalen'),
       toggle('pin', 'Altijd in huis (vastpinnen)', 'Pin weghalen'),
       own && h('button', { type: 'button', class: 'ico-btn del', title: 'Zelf toegevoegd item verwijderen', onclick: async () => {

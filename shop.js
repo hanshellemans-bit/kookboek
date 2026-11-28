@@ -18,29 +18,36 @@ export const DEFAULT_PANTRY = new Set([
  */
 export const SHOP_CATEGORIES = ['brood', 'apero', 'conserven', 'broodbeleg', 'groenten en fruit', 'asia & texmex', 'oliën', 'kruiden',
   'charcuterie', 'vlees & vis', 'zuivel', 'drank', 'deegwaren', 'chips', 'koeken', 'chocolade', 'diepvries'];
+// Matched on the normalised name (lower case, no accents/apostrophes). The FIRST matching rule wins, so exceptions come before the general rules.
+// '' = not food / not a shelf product: sorted last. Dutch compounds ("strooisuiker", "cayennepeper") are why most words match as a substring.
 const CATEGORY_RULES = [
-  ['diepvries', /diepvries|bevroren|\bijs\b|ijsblokjes/],
-  ['kruiden', /gedroogd|\bzout\b|\bpeper\b|zwarte peper|\bkruid|poeder|kaneel|komijn|kurkuma|nootmuskaat|chilivlokken|\bcurry\b|specerij|\bsaffraan|paprikapoeder|vanille|laurier|\bbakpoeder|\bzout en/],
-  ['oliën', /olie|azijn|balsamico/],
-  ['chocolade', /chocolade|cacao|choco\b/],
-  ['koeken', /koek|biscuit|speculoos|cake\b|wafel|lange vingers|cracker|beschuit/],
+  ['', /bakpapier|keukenpapier|aluminiumfolie|vershoudfolie|\bfolie\b|spiesjes|prikkers|^(ingredienten|serveren|gepelde?|ontpitte)$|^voor de /],
+  ['diepvries', /^(diepvries|bevroren)|kopjes ?ijs|^ijs\b|ijsjes/],
+  ['kruiden', /koeksoda|baksoda|bakpoeder|vanille|\bgist\b/],
+  ['conserven', /tomatenpuree|tomaatpuree|tomatensaus|gezeefde tomaten|gepelde tomaten|tomatenblokjes|tomatenstukjes|tomatenpulp|passata|tomanade|tomaten in |gedroogde tomaten|bouillon|\bfond\b|gevogeltefond/],
+  ['chocolade', /chocolade|cacao|\bchoco\b/],
+  ['kruiden', /\w*(zout|peper)\b|fleur de sel|kruid|mexicaanse mix|poeder|kaneel|komijn|kurkuma|nootmuskaat|chilivlokken|\bcurry\b|specerij|saffraan|laurier|gedroogde? (oregano|tijm|basilicum|peterselie|rozemarijn)|pilipili/],
+  ['oliën', /(?<!in )(olijfolie|zonnebloemolie|kokosolie|sesamolie|arachideolie|\bolie\b)|azijn|balsamico/],
+  ['koeken', /koek|biscuit|speculoos|\bcake\b|wafel|lange vingers|cracker|beschuit|kletskop/],
   ['chips', /chips|popcorn|nacho/],
-  ['broodbeleg', /pindakaas|confituur|\bjam\b|hagelslag|honing|smeerpasta|siroop|hazelnootpasta/],
-  ['asia & texmex', /soja|ketjap|sriracha|gochujang|miso|sesam|noedel|tortilla|wrap|taco|salsa|jalape|kokosmelk|currypasta|harissa|tahin|hoisin|oester|rijstazijn|wasabi|kimchi|tofu|tempeh|nori|sambal|teriyaki|kikkoman|chilisaus/],
-  ['conserven', /\bblik|kikkererwt|tomatenpuree|passata|gepelde tomaten|tomatenblokjes|tomatenpulp|\bmais\b|kidney|bouillon|bonen in|tonijn in|mosterd|mayonaise|augurk|kappertjes|olijven|\bpesto\b|ingeblikt|kokosroom|linzen|bruine bonen|witte bonen/],
-  ['apero', /\bnoten\b|walnoot|cashew|amandel|pinda|pistache|pijnboom|hazelnoot|pompoenpitten|zonnebloempitten|pitten|rozijn|cranberr|gedroogde vruchten|studentenhaver/],
-  ['charcuterie', /\bspek|\bham\b|chorizo|salami|pancetta|gerookte kip|rookvlees|prosciutto|\bworst|chipolata|merguez|boerenworst|pastrami|serrano|bacon/],
-  ['vlees & vis', /\bkip|gehakt|rund|varken|\blam|kalkoen|kalfs|\bvlees|zalm|\bvis\b|tonijn|garnaal|kabeljauw|forel|schnitzel|filet|haasje|gevogelte|steak|burger|schol|pangasius|mosselen|scampi/],
-  ['zuivel', /melk|\broom\b|room\b|boter|kaas|yoghurt|\bei\b|eieren|\beitjes|mozzarella|feta|parmezaan|burrata|mascarpone|ricotta|labneh|creme fraiche|crème fraîche|berloumi|camembert|geitenkaas|cottage|skyr|kwark|halloumi|gruyère|gruyere/],
-  ['drank', /\bwijn\b|\bbier\b|\bsap\b|cola|limonade|\bwater\b|\bthee\b|koffie|jenever|likeur|sprite|spuitwater/],
-  ['deegwaren', /pasta|spaghetti|penne|fusilli|spirelli|tagliatelle|lasagne|macaroni|cannelloni|gnocchi|ravioli|tortellini|\brijst|couscous|bulgur|quinoa|bloem|griesmeel|havermout|paneermeel|\bsuiker|maizena|vermicelli|orzo|granola|muesli/],
-  ['brood', /brood|baguette|ciabatta|pita|bagel|broodje|focaccia|toast|croutons|\bnaan\b|pistolet|bruschetta/],
-  ['groenten en fruit', /\bui\b|uien|\bui\s|knoflook|prei|sjalot|wortel|tomaat|tomaten|paprika|courgette|aubergine|\bsla\b|spinazie|kool|broccoli|champignon|aardappel|krielt|pompoen|selder|venkel|komkommer|radijs|\bboon|boontjes|erwt|citroen|limoen|appel|peer|banaan|fruit|groente|gember|avocado|asperge|biet|rucola|peterselie|basilicum|koriander|munt|bieslook|dragon|salie|tijm|rozemarijn|lente-ui|mango|abrikoos|kriek|bes|druif|meloen|ananas|framboos|aardbei|pastinaak|knolselder|spitskool|witloof|andijvie|rabarber|mais\b|maïs|oregano|dille|peterselie|kruiden-olie|lof\b|snijbiet|kervel|waterkers/],
+  ['apero', /tzatziki|guacamole|hummus|tapenade|zoutjes|borrelnoot/],
+  ['broodbeleg', /pindakaas|confituur|\bjam\b|hagelslag|honing|siroop|smeerpasta|hazelnootpasta/],
+  ['asia & texmex', /soja|ketjap|sriracha|gochujang|miso|sesam|noedel|tortilla|wrap|taco|salsa|jalape|kokosmelk|currypasta|harissa|tahin|hoisin|oester|rijstazijn|wasabi|kimchi|tofu|tempeh|nori|sambal|teriyaki|chilisaus/],
+  ['conserven', /ketchup|\bblik|kikkererwt|kidney|nierbonen|(witte|rode|bruine|zwarte)( of \w+)? bonen|chili bonen|bonen in|\bmais\b|mayonaise|mosterd|augurk|kappertjes|olijven|\bpesto\b|kokosroom|linzen|ratatouille|sausbinder|gebakken uitjes|bokaal|ingeblikt/],
+  ['apero', /noten|walnoot|hazelnoot|cashew|amandel|pinda|pistache|pijnboom|pitten|rozijn|cranberr|kokosvlokken/],
+  ['charcuterie', /\bspek|\bham\b|chorizo|salami|pancetta|gerookte kip|rookvlees|prosciutto|\bworst|chipolata|merguez|pastrami|serrano|bacon/],
+  ['groenten en fruit', /tomaat|tomaten|tomaatjes|rucola|bloemko|citroensap|limoensap/],
+  ['vlees & vis', /\bkip|kippen|gehakt|rund|varken|\blam|kalkoen|kalfs|\bvlees\b|zalm|\bvis\b|tonijn|garnaal|kabeljauw|forel|schnitzel|filet|haasje|gevogelte|steak|burger|schol|pangasius|mossel|scampi|spiering|fishstick|gyros|ansjovis|mignonette|wokreepjes|braadkip/],
+  ['deegwaren', /pasta|spaghetti|penne|fusilli|spirelli|tagliatelle|lasagne|macaroni|cannelloni|gnocchi|ravioli|tortellini|farfalle|rigatoni|cellentani|orzo|vermicelli|\brijst|couscous|bulgur|quinoa|havermout|paneermeel|panko|griesmeel|granola|muesli/],
+  ['zuivel', /melk|room|boter|kaas|yoghurt|\bei\b|eieren|eitjes|eidooier|eiwit|mozzarella|feta|parmezaan|prmzn|burrata|mascarpone|ricotta|labneh|creme|berloumi|camembert|cottage|skyr|kwark|halloumi|cheddar|grana|moravia|pecorino|brie\b/],
+  ['deegwaren', /bloem(?!ko)|flour|suiker|zetmeel|maizena|gelatine/],
+  ['drank', /\b(wijn|bier|cola|limonade|water|thee|koffie|jenever|likeur|amaretto|rum|cognac|wodka|sherry)\b|(appel|sinaasappel|vruchten)sap/],
+  ['brood', /brood|baguette|ciabatta|\bpita\b|bagel|broodje|focaccia|toast|croutons|\bnaan\b|pistolet|bruschetta/],
+  ['groenten en fruit', /\bui\b|uien|uitjes|\bui\s|lente ui|\blook\b|knoflook|prei|sjalot|wortel|paprika|courgette|aubergine|sla\b|spinazie|kool|koolrabi|broccoli|champignon|shiitake|aardappel|krielt|pompoen|selder|venkel|komkommer|radijs|bonen|boon|boontjes|erwt|citroen|limoen|appel|peer|peren|banaan|fruit|groente|gember|avocado|asperge|biet|peterselie|basilicum|koriander|munt|bieslook|dragon|salie|tijm|rozemarijn|oregano|dille|mango|abrikoos|kriek|bes|druif|meloen|ananas|framboos|aardbei|pastinaa?k|witloof|andijvie|rabarber|paksoi|snijbiet|kervel|waterkers|mais\b/],
 ];
-const stripAccents = t => normalizeText(t);
 export function categoryOf(item) {
-  const n = ' ' + stripAccents(item.name ?? item.key ?? '').replace(/ë/g, 'e') + ' ';
-  for (const [cat, re] of CATEGORY_RULES) if (re.test(n.replace(/oliën/g, 'olien')) || re.test(n)) return cat;
+  const n = ' ' + normalizeText(item.name ?? item.key ?? '') + ' ';
+  for (const [cat, re] of CATEGORY_RULES) if (re.test(n.trim())) return cat;
   return '';
 }
 
