@@ -128,6 +128,7 @@ export async function getSyncSettings() {
     shopExtra: await getSetting('shopExtra', {}),
     todos: await getSetting('todos', {}),
     algo: await getSetting('algoWeights', null),
+    shops: await getSetting('shops', null),
   };
 }
 export async function putSyncSettings(s) {
@@ -138,6 +139,7 @@ export async function putSyncSettings(s) {
   await setSetting('shopExtra', s.shopExtra ?? {});
   await setSetting('todos', s.todos ?? {});
   if (s.algo) await setSetting('algoWeights', s.algo);
+  if (s.shops) await setSetting('shops', s.shops);
 }
 
 // ---- menu planning: any number of dishes per day; entries are kept forever (history = 'last cooked') ----

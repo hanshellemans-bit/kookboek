@@ -4,18 +4,21 @@ import * as db from './db.js';
 import { h, fill, ymd, parseYmd } from './util.js';
 import { icon } from './icons.js';
 import {
-  buildShopping, resolveState, withMode, withChecked, sectionOf, shopRange, MANUAL_LABEL, activeManualLines,
+  buildShopping, sortByStore, activeShop, resolveState, withMode, withChecked, sectionOf, shopRange, MANUAL_LABEL, activeManualLines,
   withExtraAdded, withExtraRemoved, isCleared, clearCandidates, withCleared,
 } from './shop.js';
 
+const openKey = cls => 'kookboek.shopOpen.' + cls;   // folded-open state per list (default: open)
 const views = new Set();                       // every live list (panel + full-screen) refreshes after a change
 export const refreshShopViews = () => views.forEach(v => v.refresh());
+addEventListener('kookboek:shops', () => refreshShopViews());   // the shop (order) was changed in ⚙
 
 async function load() {
   const range = shopRange(ymd(new Date()));
   const [recipes, plan, prefs, checks, extra] = await Promise.all([
     db.listRecipes(), db.listPlan(), db.getSetting('shopPrefs', {}), db.getSetting('shopChecks', {}), db.getSetting('shopExtra', {}),
   ]);
+  const shop = activeShop(await db.getSetting('shops', null));
   const byId = new Map(recipes.map(r => [r.identifier, r]));
   const dishes = plan.filter(p => p.date >= range.from && p.date <= range.to).sort((a, b) => a.date.localeCompare(b.date));
   const entries = dishes.map(p => ({ recipe: byId.get(p.recipeId)?.name ?? p.name, lines: byId.get(p.recipeId)?.recipeIngredient ?? [] }));
@@ -29,7 +32,7 @@ async function load() {
     const st = resolveState(item.key, prefs, checks, now, item.sig);
     if (!isCleared(item, st, checks, now)) visible.push({ item, st });
   }
-  return { range, dishes, manual: manual.length, prefs, checks, extra, all, visible };
+  return { range, dishes, manual: manual.length, prefs, checks, extra, all, visible, shop };
 }
 
 const rangeText = ({ from, to }) =>
@@ -94,15 +97,26 @@ export function createShopView({ big = false } = {}) {
       } }, icon('close', big ? 20 : 16)));
   };
 
-  const section = (title, rows, cls) => rows.length
-    ? [h('h4', { class: 'shophead ' + cls }, title, h('span', { class: 'muted' }, ` ${rows.length}`)), h('ul', { class: 'shopul ' + cls }, rows)] : [];
+  // every list can be folded away (remembered); its rows are in the order of the walk through your shop (⚙ > Winkel), without headings
+  const section = (title, rows, cls) => {
+    if (!rows.length) return [];
+    const open = localStorage.getItem(openKey(cls)) !== '0';
+    return [
+      h('h4', { class: 'shophead collapsible ' + cls, role: 'button', tabindex: 0, 'aria-expanded': String(open), title: open ? 'Inklappen' : 'Uitklappen',
+        onclick: () => { localStorage.setItem(openKey(cls), open ? '0' : '1'); refreshShopViews(); },
+        onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } } },
+        h('span', { class: 'chev' }, open ? '▾' : '▸'), ' ' + title, h('span', { class: 'muted' }, ` ${rows.length}`)),
+      open ? h('ul', { class: 'shopul ' + cls }, rows) : null].filter(Boolean);
+  };
 
   async function refresh() {
     if (!alive) return;
     const data = await load();
     const parts = { watch: [], buy: [], done: [], pin: [] };
     const pinDone = [];                                             // pinned + ticked: after the pinned items still to buy
-    for (const { item, st } of data.visible) {
+    const pinOrder = new Map(sortByStore(data.visible.map(v => v.item), data.shop).map((it, n) => [it.key, n]));
+    const byKind = (a, b) => pinOrder.get(a.item.key) - pinOrder.get(b.item.key);
+    for (const { item, st } of [...data.visible].sort(byKind)) {
       const sec = sectionOf(st);
       (sec === 'pin' && st.checked ? pinDone : parts[sec]).push(row(item, st, data));
     }

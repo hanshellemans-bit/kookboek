@@ -17,7 +17,7 @@ import {
 
 // UI state that survives navigating to a recipe and back. The "Gang" filter starts on Hoofdgerecht.
 const ui = {
-  q: '', cat: 'Hoofdgerecht', chef: '', source: '', tags: [], ingr: '', maxTime: '', since: '', minStars: '',
+  q: '', cat: 'Hoofdgerecht', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [],
   weekStart: addDays(new Date(), 0), month: null,          // the week strip starts TODAY (rolling 7 days), not on Monday
 };
 const MENU_KEY = 'kookboek.menuOpen';
@@ -68,7 +68,7 @@ export async function renderHome(root, reload) {
   const chefs = uniqueSorted(recipes.map(r => r.author?.name));
   const chefSet = new Set(chefs);
   const cats = uniqueSorted(recipes.map(r => r.recipeCategory));
-  const sources = uniqueSorted(recipes.map(r => r.isBasedOn));
+  const SOURCES = ['Foodbag', 'Colruyt'];                         // for now only these two, shown as buttons like the tags
   const allTags = uniqueSorted(recipes.flatMap(tagsOf)).filter(t => !chefSet.has(t));  // chef has its own dropdown
   if (ui.cat && !cats.includes(ui.cat)) ui.cat = '';                                   // default course does not exist (yet)
 
@@ -103,9 +103,15 @@ export async function renderHome(root, reload) {
   };
   const drawLeftovers = () => chips.replaceChildren(...leftovers.map(l => {
     const n = recipeCount(l);
-    return h('span', { class: 'chip ' + (n ? 'ok' : 'none'), title: n ? `${n} ${n === 1 ? 'recept' : 'recepten'}` : 'Geen recepten met dit ingrediënt' },
-      l, h('button', { type: 'button', title: `Verwijder ${l}`, onclick: async () => {
+    const sel = ui.eco.includes(l);
+    return h('span', { class: 'chip clickable ' + (n ? 'ok' : 'none') + (sel ? ' sel' : ''), role: 'button', tabindex: 0,
+      title: (n ? `${n} ${n === 1 ? 'recept' : 'recepten'}` : 'Geen recepten met dit ingrediënt') + (sel ? ' — klik om het filter te wissen' : ' — klik om de lijst hierop te filteren'),
+      onclick: () => { ui.eco = sel ? ui.eco.filter(x => x !== l) : [...ui.eco, l]; drawLeftovers(); drawMain(); },
+      onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } } },
+      l, h('button', { type: 'button', title: `Verwijder ${l}`, onclick: async e => {
+        e.stopPropagation();
         leftovers = leftovers.filter(x => x !== l);
+        ui.eco = ui.eco.filter(x => x !== l);
         await db.setSetting('todos', withEcoReset(await db.getSetting('todos', {}), l));      // forget its automatic to-do item
         saveLeftovers();
       } }, '×'));
@@ -124,13 +130,7 @@ export async function renderHome(root, reload) {
     } },
       h('input', { name: 'overschot', placeholder: 'bv. kip, prei, room…', autocomplete: 'off' }),
       h('button', { class: 'btn primary', type: 'submit' }, '+')),
-    chips,
-    h('button', { class: 'btn small', type: 'button', onclick: async () => {
-      let todos = await db.getSetting('todos', {});
-      for (const l of leftovers) todos = withEcoReset(todos, l);
-      await db.setSetting('todos', todos);
-      leftovers = []; saveLeftovers();
-    } }, 'Lijst wissen')
+    chips
   );
 
   // ---------- filters (left, below) ----------
@@ -148,22 +148,30 @@ export async function renderHome(root, reload) {
       drawTags(); drawMain();
     } }, t)));
 
+  const sourceBox = h('div', { class: 'chips' });
+  const drawSources = () => sourceBox.replaceChildren(...SOURCES.map(src =>
+    h('button', { type: 'button', class: 'tag' + (ui.source.includes(src) ? ' on' : ''), onclick: () => {
+      ui.source = ui.source.includes(src) ? ui.source.filter(x => x !== src) : [...ui.source, src];
+      drawSources(); drawMain();
+    } }, src)));
+  drawSources();
+
   const filterPanel = h('section', { class: 'panel' },
     h('h2', {}, '🔎 Filters ', infoBtn('filter-info', 'Hoe werken de filters?', () => openFilterInfo())),
     h('input', { type: 'search', placeholder: 'Zoeken in alles…', title: 'Zoekt in naam, ingrediënten, bereiding, tip, notities, tags, chef en bron', value: ui.q,
       oninput: e => { ui.q = e.target.value; drawMain(); } }),
-    select('Gang', 'cat', pairs(cats)),
-    select('Chef', 'chef', pairs(chefs)),
-    select('Bron', 'source', pairs(sources)),
-    allTags.length ? h('div', { class: 'f' }, 'Tags', tagBox) : null,
     h('label', { class: 'f' }, 'Bevat ingrediënt(en)',
       h('input', { placeholder: 'bv. kip, room', value: ui.ingr, oninput: e => { ui.ingr = e.target.value; drawMain(); } })),
+    select('Gang', 'cat', pairs(cats)),
+    select('Chef', 'chef', pairs(chefs)),
+    h('div', { class: 'f' }, 'Bron', sourceBox),
+    allTags.length ? h('div', { class: 'f' }, 'Tags', tagBox) : null,
     select('Totale tijd', 'maxTime', [['30', '≤ 30 min'], ['45', '≤ 45 min'], ['60', '≤ 1 uur'], ['90', '≤ 1,5 uur']]),
     select('Beoordeling', 'minStars', [['3', '★★★ of meer'], ['4', '★★★★ of meer'], ['5', '★★★★★']]),
     select('Gekookt', 'since', [['never', 'Nog nooit'], ['14', 'Langer dan 2 weken geleden'], ['30', 'Langer dan 1 maand geleden'],
       ['90', 'Langer dan 3 maanden geleden']]),
     h('button', { class: 'btn small', type: 'button', onclick: () => {
-      Object.assign(ui, { q: '', cat: '', chef: '', source: '', tags: [], ingr: '', maxTime: '', since: '', minStars: '' });
+      Object.assign(ui, { q: '', cat: '', chef: '', source: [], tags: [], ingr: '', maxTime: '', since: '', minStars: '', eco: [] });
       reload();
     } }, 'Filters wissen')
   );
@@ -177,7 +185,7 @@ export async function renderHome(root, reload) {
   const passes = r => {
     if (ui.cat && r.recipeCategory !== ui.cat) return false;
     if (ui.chef && r.author?.name !== ui.chef) return false;
-    if (ui.source && r.isBasedOn !== ui.source) return false;
+    if (ui.source.length && !ui.source.includes(r.isBasedOn)) return false;
     if (ui.minStars && (r['x-rating'] || 0) < +ui.minStars) return false;
     const tags = tagsOf(r);
     if (ui.tags.some(t => !tags.includes(t))) return false;
@@ -186,6 +194,7 @@ export async function renderHome(root, reload) {
       const last = stats.last.get(r.identifier);
       if (ui.since === 'never' ? last : last && daysBetween(last, ymd(new Date())) < +ui.since) return false;
     }
+    if (ui.eco.some(item => !(r.recipeIngredient ?? []).some(line => lineMatches(item, line)))) return false;   // clicked ECO chips
     const terms = ui.ingr.split(/[,;]/).map(t => t.trim()).filter(Boolean);
     if (terms.some(t => !(r.recipeIngredient ?? []).some(line => lineMatches(t, line)))) return false;
     const q = foldText(ui.q.trim());
@@ -196,7 +205,7 @@ export async function renderHome(root, reload) {
     }
     return true;
   };
-  const filtersActive = () => !!(ui.q || ui.cat || ui.chef || ui.source || ui.tags.length || ui.ingr || ui.maxTime || ui.since || ui.minStars);
+  const filtersActive = () => !!(ui.q || ui.cat || ui.chef || ui.source.length || ui.tags.length || ui.ingr || ui.maxTime || ui.since || ui.minStars || ui.eco.length);
 
   const drawMain = () => {
     const rk = buildRanking({ recipes, entries: allEntries(), leftovers, filter: passes });
@@ -307,7 +316,7 @@ export async function renderHome(root, reload) {
       h('li', {}, h('strong', {}, '✕ rood'), ' — er is (nog) geen recept met dit ingrediënt.'),
       h('li', {}, 'Recepten die je overschotten gebruiken staan bovenaan bij de suggesties van de chef (🌿).'),
       h('li', {}, 'Zet je een gerecht met "waarschijnlijke overschotten" op het menu, dan komen die hier automatisch bij.'),
-      h('li', {}, 'Met × haal je één overschot weg, met "Lijst wissen" allemaal. Je lijst wordt gesynchroniseerd.'))), 'narrow');
+      h('li', {}, 'Met × haal je een overschot weg. Groen met ✓ = er zijn recepten met dit ingrediënt, rood met ✕ = geen enkel recept. Klik op een overschot om de lijst te filteren op recepten die het gebruiken (nog eens klikken wist het filter). Je lijst wordt gesynchroniseerd.'))), 'narrow');
 
   const openFilterInfo = () => openOverlay('🔎 Filters', h('div', { class: 'chefinfo' },
     h('p', {}, h('strong', {}, 'Gelden voor'), ' de lijst "Suggesties van de chef": alleen recepten die aan de filters voldoen worden getoond en gescoord.'),

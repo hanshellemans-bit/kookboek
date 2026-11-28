@@ -4,6 +4,8 @@ import { h } from './util.js';
 import { exportBackup, importBackup } from './backup.js';
 import { getClientId } from './sync.js';
 import { forgetToken } from './drive.js';
+import { openImportDialog } from './importer.js';
+import { SHOP_CATEGORIES, DEFAULT_SHOPS, activeShop } from './shop.js';
 import { WEIGHTS, ECO_POINTS, getWeights, setWeights, normalizeWeights } from './chef.js';
 
 let modal = null;
@@ -74,6 +76,59 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
     window.dispatchEvent(new Event('kookboek:algo'));           // the list behind this dialog recomputes
     algoStatus.textContent = '✓ Scores herberekend met deze gewichten (ook op je andere toestellen na de volgende sync).';
   };
+  // ---- shop: the order of the shelves, used to sort the shopping list ----
+  let shops = structuredClone((await db.getSetting('shops', null)) ?? DEFAULT_SHOPS);
+  if (!shops.list?.length) shops = structuredClone(DEFAULT_SHOPS);
+  if (!shops.list.some(s => s.id === shops.active)) shops.active = shops.list[0].id;
+  const shopSelect = h('select', {});
+  const shopName = h('input', { autocomplete: 'off' });
+  const shopOrder = h('textarea', { rows: 10, style: 'width:100%', spellcheck: false });
+  const shopStatus = h('p', { class: 'muted small-text' });
+  const curShop = () => shops.list.find(s => s.id === shops.active);
+  const drawShop = () => {
+    shopSelect.replaceChildren(...shops.list.map(s => h('option', { value: s.id, selected: s.id === shops.active }, s.name)));
+    shopName.value = curShop().name;
+    shopOrder.value = curShop().order.join('\n');
+    delShop.disabled = shops.list.length < 2;
+  };
+  const saveShops = async msg => {
+    const cur = curShop();
+    cur.name = shopName.value.trim() || cur.name;
+    cur.order = shopOrder.value.split('\n').map(x => x.trim()).filter(Boolean);
+    shops.t = new Date().toISOString();
+    await db.setSetting('shops', shops);                       // synced with your other devices
+    window.dispatchEvent(new Event('kookboek:shops'));         // the shopping list re-sorts
+    drawShop();
+    shopStatus.textContent = msg;
+  };
+  shopSelect.addEventListener('change', async () => { shops.active = shopSelect.value; await saveShops('✓ Winkel gekozen.'); });
+  const delShop = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+    if (shops.list.length < 2 || !confirm(`Winkel "${curShop().name}" verwijderen?`)) return;
+    shops.list = shops.list.filter(s => s.id !== shops.active);
+    shops.active = shops.list[0].id;
+    await saveShops('✓ Winkel verwijderd.');
+  } }, 'Verwijderen');
+  const shopSection = [
+    h('h3', {}, '🏪 Winkel (volgorde van de boodschappenlijst)'),
+    h('p', { class: 'muted small-text' }, 'De boodschappenlijst staat gesorteerd in de volgorde waarin je door je winkel loopt (zonder koppen te tonen). ',
+      'Zet de afdelingen hieronder in jouw volgorde, één per regel. Afdelingen die je niet vermeldt komen onderaan.'),
+    h('div', { class: 'row' }, shopSelect,
+      h('button', { class: 'btn', type: 'button', onclick: async () => {
+        const name = prompt('Naam van de nieuwe winkel (bv. Delhaize Leuven):');
+        if (!name?.trim()) return;
+        const s = { id: crypto.randomUUID(), name: name.trim(), order: [...SHOP_CATEGORIES] };
+        shops.list.push(s); shops.active = s.id;
+        await saveShops('✓ Winkel toegevoegd: pas de volgorde aan en klik op Winkel opslaan.');
+      } }, '+ Nieuwe winkel'), delShop),
+    h('label', { class: 'f' }, 'Naam', shopName),
+    h('label', { class: 'f' }, 'Volgorde van de afdelingen', shopOrder),
+    h('p', { class: 'muted small-text' }, 'Beschikbare afdelingen: ' + SHOP_CATEGORIES.join(', ') + '.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => saveShops('✓ Opgeslagen: de boodschappenlijst staat nu in deze volgorde.') }, 'Winkel opslaan'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { shopOrder.value = SHOP_CATEGORIES.join('\n'); shopStatus.textContent = 'Standaardvolgorde ingevuld. Klik op Winkel opslaan om ze toe te passen.'; } }, 'Standaardvolgorde')),
+    shopStatus,
+  ];
+  drawShop();
   const algoSection = [
     h('h3', {}, '🧮 Algoritme (suggesties van de chef)'),
     h('p', { class: 'muted small-text' }, 'Elk recept krijgt een score uit deze onderdelen. Hoe hoger het gewicht, hoe zwaarder het telt. De gewichten worden omgerekend naar samen 100%.'),
@@ -93,6 +148,10 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
     h('div', { class: 'modal', style: 'max-width:640px' },
       h('div', { class: 'row between' }, h('h2', { style: 'margin:0' }, '⚙ Instellingen'),
         h('button', { class: 'btn small', type: 'button', onclick: closeSettings }, 'Sluiten')),
+
+      h('h3', {}, '📥 Recepten importeren'),
+      h('p', { class: 'muted small-text' }, 'Recepten uit een map toevoegen (bv. de voorbeeldrecepten of nieuwe recepten die je klaarzette).'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { closeSettings(); openImportDialog(reload); } }, '📥 Importeren…'),
 
       h('h3', {}, '💾 Back-up'),
       h('p', { class: 'muted small-text' }, 'Eén zipbestand met alle recepten, foto\'s, je menu en overschotten.'),
@@ -138,6 +197,7 @@ export async function openSettings({ onSync, reload, focusClientId = false }) {
       h('p', { class: 'muted small-text' }, last
         ? `Laatste sync: ${new Date(last.at).toLocaleString('nl-BE')} (↑${last.up} ↓${last.down} =${last.same})`
         : 'Nog niet gesynchroniseerd.'),
+      shopSection,
       algoSection,
       status));
   document.body.append(modal);

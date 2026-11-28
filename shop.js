@@ -12,6 +12,60 @@ export const DEFAULT_PANTRY = new Set([
   'zout', 'peper', 'zwarte peper', 'zout en peper', 'zout en zwarte peper', 'olie', 'olijfolie', 'bakpapier', 'water',
 ]);
 
+/**
+ * Product categories (the shelves of a shop). A shop = an order of these categories (set in ⚙ > Winkel); the shopping list is
+ * sorted that way, without showing the names. Rules are checked top to bottom; the first match wins, so specific ones come first.
+ */
+export const SHOP_CATEGORIES = ['brood', 'apero', 'conserven', 'broodbeleg', 'groenten en fruit', 'asia & texmex', 'oliën', 'kruiden',
+  'charcuterie', 'vlees & vis', 'zuivel', 'drank', 'deegwaren', 'chips', 'koeken', 'chocolade', 'diepvries'];
+const CATEGORY_RULES = [
+  ['diepvries', /diepvries|bevroren|\bijs\b|ijsblokjes/],
+  ['kruiden', /gedroogd|\bzout\b|\bpeper\b|zwarte peper|\bkruid|poeder|kaneel|komijn|kurkuma|nootmuskaat|chilivlokken|\bcurry\b|specerij|\bsaffraan|paprikapoeder|vanille|laurier|\bbakpoeder|\bzout en/],
+  ['oliën', /olie|azijn|balsamico/],
+  ['chocolade', /chocolade|cacao|choco\b/],
+  ['koeken', /koek|biscuit|speculoos|cake\b|wafel|lange vingers|cracker|beschuit/],
+  ['chips', /chips|popcorn|nacho/],
+  ['broodbeleg', /pindakaas|confituur|\bjam\b|hagelslag|honing|smeerpasta|siroop|hazelnootpasta/],
+  ['asia & texmex', /soja|ketjap|sriracha|gochujang|miso|sesam|noedel|tortilla|wrap|taco|salsa|jalape|kokosmelk|currypasta|harissa|tahin|hoisin|oester|rijstazijn|wasabi|kimchi|tofu|tempeh|nori|sambal|teriyaki|kikkoman|chilisaus/],
+  ['conserven', /\bblik|kikkererwt|tomatenpuree|passata|gepelde tomaten|tomatenblokjes|tomatenpulp|\bmais\b|kidney|bouillon|bonen in|tonijn in|mosterd|mayonaise|augurk|kappertjes|olijven|\bpesto\b|ingeblikt|kokosroom|linzen|bruine bonen|witte bonen/],
+  ['apero', /\bnoten\b|walnoot|cashew|amandel|pinda|pistache|pijnboom|hazelnoot|pompoenpitten|zonnebloempitten|pitten|rozijn|cranberr|gedroogde vruchten|studentenhaver/],
+  ['charcuterie', /\bspek|\bham\b|chorizo|salami|pancetta|gerookte kip|rookvlees|prosciutto|\bworst|chipolata|merguez|boerenworst|pastrami|serrano|bacon/],
+  ['vlees & vis', /\bkip|gehakt|rund|varken|\blam|kalkoen|kalfs|\bvlees|zalm|\bvis\b|tonijn|garnaal|kabeljauw|forel|schnitzel|filet|haasje|gevogelte|steak|burger|schol|pangasius|mosselen|scampi/],
+  ['zuivel', /melk|\broom\b|room\b|boter|kaas|yoghurt|\bei\b|eieren|\beitjes|mozzarella|feta|parmezaan|burrata|mascarpone|ricotta|labneh|creme fraiche|crème fraîche|berloumi|camembert|geitenkaas|cottage|skyr|kwark|halloumi|gruyère|gruyere/],
+  ['drank', /\bwijn\b|\bbier\b|\bsap\b|cola|limonade|\bwater\b|\bthee\b|koffie|jenever|likeur|sprite|spuitwater/],
+  ['deegwaren', /pasta|spaghetti|penne|fusilli|spirelli|tagliatelle|lasagne|macaroni|cannelloni|gnocchi|ravioli|tortellini|\brijst|couscous|bulgur|quinoa|bloem|griesmeel|havermout|paneermeel|\bsuiker|maizena|vermicelli|orzo|granola|muesli/],
+  ['brood', /brood|baguette|ciabatta|pita|bagel|broodje|focaccia|toast|croutons|\bnaan\b|pistolet|bruschetta/],
+  ['groenten en fruit', /\bui\b|uien|\bui\s|knoflook|prei|sjalot|wortel|tomaat|tomaten|paprika|courgette|aubergine|\bsla\b|spinazie|kool|broccoli|champignon|aardappel|krielt|pompoen|selder|venkel|komkommer|radijs|\bboon|boontjes|erwt|citroen|limoen|appel|peer|banaan|fruit|groente|gember|avocado|asperge|biet|rucola|peterselie|basilicum|koriander|munt|bieslook|dragon|salie|tijm|rozemarijn|lente-ui|mango|abrikoos|kriek|bes|druif|meloen|ananas|framboos|aardbei|pastinaak|knolselder|spitskool|witloof|andijvie|rabarber|mais\b|maïs|oregano|dille|peterselie|kruiden-olie|lof\b|snijbiet|kervel|waterkers/],
+];
+const stripAccents = t => normalizeText(t);
+export function categoryOf(item) {
+  const n = ' ' + stripAccents(item.name ?? item.key ?? '').replace(/ë/g, 'e') + ' ';
+  for (const [cat, re] of CATEGORY_RULES) if (re.test(n.replace(/oliën/g, 'olien')) || re.test(n)) return cat;
+  return '';
+}
+
+/** A shop: where each category stands in the walk through the shop. */
+export const DEFAULT_SHOPS = {
+  active: 'spar-heverlee',
+  list: [{ id: 'spar-heverlee', name: 'Spar Heverlee', order: [...SHOP_CATEGORIES] }],
+  t: '',
+};
+/** The shop to use from a stored `shops` setting (anything missing or broken = the default). */
+export function activeShop(shops) {
+  const list = Array.isArray(shops?.list) && shops.list.length ? shops.list : DEFAULT_SHOPS.list;
+  return list.find(s => s.id === shops?.active) ?? list[0];
+}
+/** Sort items by the shop's category order, then by name. Categories the shop doesn't list (and unknown products) come last. */
+export function sortByStore(items, shop = DEFAULT_SHOPS.list[0]) {
+  const order = (shop?.order ?? []).map(c => normalizeText(c));
+  const rank = it => {
+    const c = categoryOf(it);
+    const i = c ? order.indexOf(normalizeText(c)) : -1;
+    return i < 0 ? order.length : i;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? '', 'nl'));
+}
+
 // ---------- parsing ----------
 
 const UNITS = {

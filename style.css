@@ -37,6 +37,17 @@ textarea { min-height: 8em; resize: vertical; }
 
 .photos { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
 .photos img { height: 240px; border-radius: 10px; object-fit: cover; }
+.photos img.zoomable { cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; z-index: 1000; background: rgba(0, 0, 0, .92); }
+.lb-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
+.lb-stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; transform-origin: center; }
+.lb-stage.zoomed { cursor: grab; }
+.lb-btn { border: 0; border-radius: 999px; min-width: 44px; height: 44px; background: rgba(255, 255, 255, .18); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.lb-btn:hover { background: rgba(255, 255, 255, .32); }
+.lb-prev, .lb-next { position: absolute; top: 50%; transform: translateY(-50%); }
+.lb-prev { left: 10px; } .lb-next { right: 10px; }
+.lb-tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+.lb-count { color: #fff; font-size: .9rem; margin-right: 6px; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0; color: var(--muted); }
 .cols { display: grid; gap: 24px; grid-template-columns: 1fr; }
 @media (min-width: 700px) { .cols { grid-template-columns: 1fr 2fr; } }
@@ -67,12 +78,17 @@ form.add input { flex: 1; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 12px; border-radius: 999px;
   background: var(--accent); color: #fff; }
 .chip button { border: 0; background: transparent; color: #fff; font-size: 1.1rem; cursor: pointer; padding: 0 6px; }
-/* leftovers: light fill + strong border + symbol, so green and red are clearly different (also without colour vision) */
+/* leftovers: transparent, coloured border + symbol (filled when clicked = active filter), so green and red are clearly different (also without colour vision) */
 .chip.ok, .chip.none { padding: 1px 4px 1px 10px; font-weight: 600; border-width: 2px; border-style: solid; }
-.chip.ok { background: #c9f0d1; border-color: #1f9d4a; color: #0b4a1f; }
-.chip.ok::before { content: '✓'; font-weight: 800; color: #1f9d4a; }
-.chip.none { background: #ffd2d2; border-color: #e0312d; color: #7a0b0b; }
-.chip.none::before { content: '✕'; font-weight: 800; color: #e0312d; }
+.chip.ok { background: transparent; border-color: #1b8a3c; color: #0f6b2a; }
+.chip.ok::before { content: '✓'; font-weight: 800; color: #1b8a3c; }
+.chip.none { background: transparent; border-color: #d32020; color: #a31515; }
+.chip.none::before { content: '✕'; font-weight: 800; color: #d32020; }
+.chip.clickable { cursor: pointer; user-select: none; }
+.chip.ok.sel { background: #1b8a3c; color: #fff; }
+.chip.ok.sel::before { color: #fff; }
+.chip.none.sel { background: #d32020; color: #fff; }
+.chip.none.sel::before { color: #fff; }
 .chip.ok button, .chip.none button { color: inherit; }
 .card .match { font-size: .85rem; color: #2e7d32; margin-top: 2px; }
 [hidden] { display: none !important; }
@@ -298,3 +314,6 @@ header .hdr .btn { padding: 6px 10px; }
 #syncBtn[data-state="error"] { color: #b00020; }
 #syncBtn:disabled { opacity: 1; }
 @keyframes syncpulse { 50% { opacity: .4; } }
+
+.shophead.collapsible { cursor: pointer; user-select: none; }
+.shophead.collapsible .chev { display: inline-block; width: 1em; }

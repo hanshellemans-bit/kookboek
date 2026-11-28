@@ -4,7 +4,8 @@ import { syncWithDrive, describe } from './sync.js';
 import { hasValidToken } from './drive.js';
 import { openSettings, closeSettings } from './settings.js';
 import { openShopFullscreen, closeShopFullscreen } from './shopui.js';
-import { openImportDialog, closeImportDialog } from './importer.js';
+import { closeImportDialog } from './importer.js';
+import { openLightbox, closeLightbox } from './lightbox.js';
 import { guessLikelyLeftovers } from './shop.js';
 import { buildRanking, browse } from './ranking.js';
 import { setWeights } from './chef.js';
@@ -78,11 +79,13 @@ async function renderDetail(id) {
   if (!r) return notFound();
 
   const photos = h('div', { class: 'photos' });
-  for (const f of r.image ?? []) {
-    const img = h('img', { alt: r.name });
+  const shown = [];
+  (r.image ?? []).forEach((f, n) => {
+    const img = h('img', { alt: r.name, class: 'zoomable', title: 'Klik om te vergroten', onclick: () => openLightbox(() => shown.map(x => x.src), n, r.name) });
     db.getImage(db.imageKey(id, f)).then(b => b && (img.src = urlFor(b)));
+    shown.push(img);
     photos.append(img);
-  }
+  });
 
   const stars = h('span', { class: 'stars' });
   const drawStars = () => stars.replaceChildren(...[1, 2, 3, 4, 5].map(n =>
@@ -421,18 +424,17 @@ async function doSync({ auto = false } = {}) {
 
 syncBtn.addEventListener('click', () => doSync());
 document.getElementById('shopBtn').addEventListener('click', openShopFullscreen);
-document.getElementById('importBtn').addEventListener('click', () => openImportDialog(route));
 document.getElementById('settingsBtn').addEventListener('click', () => openSettings({ onSync: doSync, reload: route }));
 
 // arrow keys walk through the list while a recipe is open (not while typing, not with a dialog open)
 addEventListener('keydown', e => {
   if (!nav || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.querySelector('.backdrop, .shopfull')) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.querySelector('.backdrop, .shopfull, .lightbox')) return;
   const to = e.key === 'ArrowLeft' ? nav.prev : e.key === 'ArrowRight' ? nav.next : null;
   if (to) location.hash = `#/r/${to}`;
 });
 
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { closeLightbox(); route(); });
 // the favourite concept is gone (the stars say it): drop the old field from locally stored recipes, then show the page
 db.dropLegacyFields().catch(console.warn).finally(route);
 

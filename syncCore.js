@@ -43,6 +43,7 @@ export function mergeKeyed(a = {}, b = {}) {
 export function mergeSettings(a = {}, b = {}) {
   const lead = ms(b.leftoversUpdatedAt) > ms(a.leftoversUpdatedAt) ? b : a;
   const algo = ms(b.algo?.t) > ms(a.algo?.t) ? b.algo : a.algo;
+  const shops = ms(b.shops?.t) > ms(a.shops?.t) ? b.shops : a.shops;
   return {
     leftovers: lead.leftovers ?? [],
     leftoversUpdatedAt: lead.leftoversUpdatedAt ?? '',
@@ -50,6 +51,7 @@ export function mergeSettings(a = {}, b = {}) {
     shopChecks: mergeKeyed(a.shopChecks, b.shopChecks),
     shopExtra: mergeKeyed(a.shopExtra, b.shopExtra),
     todos: mergeKeyed(a.todos, b.todos),
+    ...(shops ? { shops } : {}),
     ...(algo ? { algo } : {}),                                       // algorithm weights: the newest change wins
   };
 }
